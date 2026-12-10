@@ -63,20 +63,44 @@ class CheckoutCartProductAddAfterObserver implements ObserverInterface
 
         if($paymentOption == "subscription" )
         {
+            // Bind the plan to the product actually being added. plan_id comes
+            // from the request, so without this filter a shopper can apply the
+            // cheapest plan's price to any product (Strix #17852).
+            $productId = (int) $item->getProductId();
+
             $planData = $this->objectManagement->get('Razorpay\Subscription\Model\Plans')
                 ->getCollection()
                 ->addFieldToSelect("plan_bill_amount", "price")
                 ->addFieldToSelect("plan_type", "type")
                 ->addFilter('entity_id', $planId)
                 ->addFilter('plan_status', 1)
+                ->addFilter('magento_product_id', $productId)
                 ->getFirstItem()
                 ->getData();
 
-            if(!empty($planData)){
-                $item->setCustomPrice($planData["price"]);
-                $item->setOriginalCustomPrice($planData["price"]);
-                $item->getProduct()->setIsSuperMode(true);
+            $product = $item->getProduct();
+
+            // The product must be subscription-enabled, and the plan must belong
+            // to it. Fail closed: never apply a price from a plan that is not
+            // bound to this product, and never fall back silently to full price.
+            $isSubscriptionProduct = $product !== null
+                && (bool) $product->getRazorpaySubscriptionEnabled();
+
+            if (empty($planData) === true || $isSubscriptionProduct === false)
+            {
+                $this->logger->critical(
+                    'Razorpay Subscription: plan ' . $planId . ' is not valid for product ' . $productId
+                    . '; refusing to apply a subscription price.'
+                );
+
+                throw new \Magento\Framework\Exception\LocalizedException(
+                    __('This plan is not available for the selected product.')
+                );
             }
+
+            $item->setCustomPrice($planData["price"]);
+            $item->setOriginalCustomPrice($planData["price"]);
+            $item->getProduct()->setIsSuperMode(true);
 
             $this->logger->info("adding details of subscription to quotes. Payment Option: $paymentOption, Plan id:$planId");
             $additionalOptions[] = [
