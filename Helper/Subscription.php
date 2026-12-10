@@ -137,12 +137,20 @@ class Subscription extends AbstractHelper
             $planType = $product = $planName = $productId = "";
             if ($quote->getIsActive()) {
 
+                $planIdFromQuote = $this->getPlanIdFromQuote($quote);
+
                 $planData = $this->objectManagement->get('Razorpay\Subscription\Model\Plans')
                     ->getCollection()
-                    ->addFilter('entity_id', $this->getPlanIdFromQuote($quote))
+                    ->addFilter('entity_id', $planIdFromQuote)
                     ->addFilter('plan_status', 1)
                     ->getFirstItem()
                     ->getData();
+
+                // The plan id lives on the buy request, so it is caller-supplied.
+                // Re-check here that the plan is bound to a product actually in
+                // the quote, so a mismatched plan id cannot reach the Razorpay
+                // subscription creation (Strix #17852).
+                $this->assertPlanBelongsToQuoteProducts($planData, $quote, $planIdFromQuote);
 
                 $this->logger->info("Fetching plan id for the following: Product id: {$planData['magento_product_id']}  product name: {$planData['plan_name']}  Plan type: {$planData['plan_type']} ");
 
@@ -157,6 +165,50 @@ class Subscription extends AbstractHelper
             throw new \Exception($e->getMessage());
 
         }
+    }
+
+    /**
+     * Reject a plan that is not bound to any product currently in the quote.
+     *
+     * @param array $planData
+     * @param \Magento\Quote\Model\Quote $quote
+     * @param mixed $planEntityId
+     * @return void
+     * @throws \Magento\Framework\Exception\LocalizedException
+     */
+    protected function assertPlanBelongsToQuoteProducts($planData, $quote, $planEntityId)
+    {
+        $planProductId = isset($planData['magento_product_id']) === true
+            ? (int) $planData['magento_product_id']
+            : 0;
+
+        if ($planProductId <= 0)
+        {
+            $this->logger->critical(
+                'Razorpay Subscription: plan ' . $planEntityId . ' is missing or not bound to a product.'
+            );
+
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('This plan is not available for the selected product.')
+            );
+        }
+
+        foreach ($quote->getItems() as $item)
+        {
+            if ((int) $item->getProductId() === $planProductId)
+            {
+                return;
+            }
+        }
+
+        $this->logger->critical(
+            'Razorpay Subscription: plan ' . $planEntityId . ' is bound to product ' . $planProductId
+            . ', which is not in the quote; refusing to create the subscription.'
+        );
+
+        throw new \Magento\Framework\Exception\LocalizedException(
+            __('This plan is not available for the selected product.')
+        );
     }
 
     /**
