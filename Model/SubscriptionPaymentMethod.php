@@ -525,7 +525,23 @@ class SubscriptionPaymentMethod extends \Magento\Payment\Model\Method\AbstractMe
             throw new LocalizedException(__('Webhook signature is missing.'));
         }
 
-        $this->rzp->utility->verifyWebhookSignature(json_encode($post), $signature, $webhookSecret);
+        // Verify the raw body, not json_encode($post). Re-encoding is not
+        // byte-identical: "/" becomes "\/", "{}" becomes "[]", non-ASCII becomes
+        // \uXXXX. A subscription.charged body carries short_url, so a digest over
+        // the re-encoded copy can never match. The parent controller and 3.x's
+        // PaymentMethod both sign the raw body too.
+        $rawBody = file_get_contents('php://input');
+
+        if ($rawBody === false || $rawBody === '')
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: refusing webhook verification, empty request body.'
+            );
+
+            throw new LocalizedException(__('Webhook payload is missing.'));
+        }
+
+        $this->rzp->utility->verifyWebhookSignature($rawBody, $signature, $webhookSecret);
     }
 
     protected function getPostData()
