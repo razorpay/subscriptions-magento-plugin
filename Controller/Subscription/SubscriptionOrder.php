@@ -12,7 +12,7 @@ class SubscriptionOrder extends BaseController
     /**
      * @var \Razorpay\Magento\Model\Config
      */
-    private $config;
+    protected $config;
 
     /**
      * @var \Magento\Quote\Api\CartManagementInterface

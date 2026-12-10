@@ -223,6 +223,12 @@ class SubscriptionPaymentMethod extends \Magento\Payment\Model\Method\AbstractMe
                 $isWebhookCall = true;
                 //validate that request is from webhook only
                 $this->validateWebhookSignature($request);
+
+                // A valid signature only proves the body was signed with the
+                // merchant's webhook secret. It does not prove the payment is
+                // real, belongs to this subscription, or was actually paid, so
+                // confirm all three against the Razorpay API before approving.
+                $this->verifyPaymentForSubscription($payment_id, $rzp_order_id, $orderAmount);
             }
             else
             {
@@ -280,6 +286,88 @@ class SubscriptionPaymentMethod extends \Magento\Payment\Model\Method\AbstractMe
         }
 
         return $this;
+    }
+
+    /**
+     * Confirm a webhook-supplied payment against the Razorpay API before the
+     * order is approved. A correct signature is not sufficient: it only proves
+     * the request was signed, not that the payment exists on this merchant's
+     * account, belongs to this subscription, or was actually paid.
+     *
+     * @param string $paymentId
+     * @param string $rzpSubscriptionId
+     * @param int    $orderAmount  Magento order total in the smallest unit (paise)
+     * @return void
+     * @throws LocalizedException
+     */
+    protected function verifyPaymentForSubscription($paymentId, $rzpSubscriptionId, $orderAmount)
+    {
+        try
+        {
+            $rzpPayment = $this->rzp->payment->fetch($paymentId);
+        }
+        catch (\Exception $e)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: webhook payment ' . $paymentId . ' could not be fetched: ' . $e->getMessage()
+            );
+
+            throw new LocalizedException(__('The referenced payment could not be verified.'));
+        }
+
+        $paidSubscriptionId = isset($rzpPayment['subscription_id']) === true
+            ? (string) $rzpPayment['subscription_id']
+            : '';
+
+        if ($paidSubscriptionId === '' || $paidSubscriptionId !== (string) $rzpSubscriptionId)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: payment ' . $paymentId . ' does not belong to subscription '
+                . $rzpSubscriptionId . ' (got ' . $paidSubscriptionId . ').'
+            );
+
+            throw new LocalizedException(__('The payment does not belong to this subscription.'));
+        }
+
+        $status = isset($rzpPayment['status']) === true
+            ? strtolower((string) $rzpPayment['status'])
+            : '';
+
+        if (in_array($status, ['authorized', 'captured'], true) === false)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: payment ' . $paymentId . ' is not authorized or captured (status ' . $status . ').'
+            );
+
+            throw new LocalizedException(__('The payment has not been authorized or captured.'));
+        }
+
+        $amountRefunded = isset($rzpPayment['amount_refunded']) === true
+            ? (int) $rzpPayment['amount_refunded']
+            : 0;
+
+        if ($amountRefunded !== 0)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: payment ' . $paymentId . ' has been refunded.'
+            );
+
+            throw new LocalizedException(__('The payment has already been refunded.'));
+        }
+
+        $paidAmount = isset($rzpPayment['amount']) === true ? (int) $rzpPayment['amount'] : 0;
+
+        // Allow the payment to cover at least the order total; offers/fees can
+        // make the captured amount larger, never smaller, for a valid charge.
+        if ($paidAmount < (int) $orderAmount)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: payment ' . $paymentId . ' amount ' . $paidAmount
+                . ' is less than the order total ' . $orderAmount . '.'
+            );
+
+            throw new LocalizedException(__('The payment does not cover the order total.'));
+        }
     }
 
     /**
@@ -399,14 +487,61 @@ class SubscriptionPaymentMethod extends \Magento\Payment\Model\Method\AbstractMe
 
     /**
      * [validateWebhookSignature Used in case of webhook request for payment auth]
+     *
+     * Fails closed. An unset webhook secret would sign/verify with an empty HMAC
+     * key, so anyone could compute a matching signature (Strix #17830). A missing
+     * signature header is treated the same way. This mirrors the guard in the base
+     * module's webhook controller (razorpay-magento Controller/Payment/Webhook.php).
+     *
      * @param  array  $post
-     * @return [type]
+     * @return void
+     * @throws LocalizedException
      */
     public  function validateWebhookSignature(array $post)
     {
         $webhookSecret = $this->config->getWebhookSecret();
 
-        $this->rzp->utility->verifyWebhookSignature(json_encode($post), $_SERVER['HTTP_X_RAZORPAY_SIGNATURE'], $webhookSecret);
+        // Never verify against an empty key: hash_hmac(payload, '') is computable
+        // by anyone, so a missing secret is an open door, not a weaker one.
+        if (empty($webhookSecret) === true)
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: refusing webhook verification, webhook secret is not configured.'
+            );
+
+            throw new LocalizedException(__('Webhook secret is not configured.'));
+        }
+
+        $signature = isset($_SERVER['HTTP_X_RAZORPAY_SIGNATURE']) === true
+            ? (string) $_SERVER['HTTP_X_RAZORPAY_SIGNATURE']
+            : '';
+
+        if ($signature === '')
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: refusing webhook verification, no X-Razorpay-Signature header.'
+            );
+
+            throw new LocalizedException(__('Webhook signature is missing.'));
+        }
+
+        // Verify the raw body, not json_encode($post). Re-encoding is not
+        // byte-identical: "/" becomes "\/", "{}" becomes "[]", non-ASCII becomes
+        // \uXXXX. A subscription.charged body carries short_url, so a digest over
+        // the re-encoded copy can never match. The parent controller and 3.x's
+        // PaymentMethod both sign the raw body too.
+        $rawBody = file_get_contents('php://input');
+
+        if ($rawBody === false || $rawBody === '')
+        {
+            $this->_logger->critical(
+                'Razorpay Subscription: refusing webhook verification, empty request body.'
+            );
+
+            throw new LocalizedException(__('Webhook payload is missing.'));
+        }
+
+        $this->rzp->utility->verifyWebhookSignature($rawBody, $signature, $webhookSecret);
     }
 
     protected function getPostData()
