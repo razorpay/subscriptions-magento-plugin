@@ -73,7 +73,7 @@ class MassCancelSubscription extends BaseController
                     continue;
                 }
 
-                if ($subscriptionData['status'] != "created" || $subscriptionData['status'] != "cancelled") {
+                if ($subscriptionData['status'] != "created" && $subscriptionData['status'] != "cancelled") {
                     $this->subscription->cancelSubscription($subscriptionData['subscription_id'], $this->rzp, $updateBy);
                 }
             }

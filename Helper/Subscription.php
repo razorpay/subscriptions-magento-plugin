@@ -77,14 +77,15 @@ class Subscription extends AbstractHelper
                     $subscriptionData["start_at"] = strtotime("+{$planData['plan_trial']} days");
                 }
                 $items = [];
+                $currencyCode = $quote->getQuoteCurrencyCode();
                 $shippingAmount = (float) $quote->getShippingAddress()->getShippingAmount();
                 if ($shippingAmount > 0) {
                     $items[] = [
                         "item" => [
-                            "name" => "Shipping charges",
-                            "amount" => (int) round($shippingAmount * 100),
-                            "currency" => $quote->getQuoteCurrencyCode(),
-                            "description" => "Shipping charges"
+                            "name" => (string) __('Shipping charges'),
+                            "amount" => $this->convertToMinorUnit($currencyCode, $shippingAmount),
+                            "currency" => $currencyCode,
+                            "description" => (string) __('Shipping charges')
                         ]
                     ];
                 }
@@ -93,10 +94,10 @@ class Subscription extends AbstractHelper
                 if ($addonAmount > 0) {
                     $items[] = [
                         "item" => [
-                            "name" => "Addon amount",
-                            "amount" => (int) round($addonAmount * 100),
-                            "currency" => $quote->getQuoteCurrencyCode(),
-                            "description" => "Addon amount"
+                            "name" => (string) __('Addon amount'),
+                            "amount" => $this->convertToMinorUnit($currencyCode, $addonAmount),
+                            "currency" => $currencyCode,
+                            "description" => (string) __('Addon amount')
                         ]
                     ];
                 }
@@ -135,6 +136,34 @@ class Subscription extends AbstractHelper
             $this->logger->critical("Exception: {$e->getMessage()}");
             throw new \Exception($e->getMessage());
         }
+    }
+
+    /**
+     * Convert an amount to the currency's minor unit (the smallest unit
+     * Razorpay accepts), honouring zero- and three-decimal currencies.
+     *
+     * @param string $currencyCode
+     * @param float $amount
+     * @return int
+     */
+    private function convertToMinorUnit($currencyCode, $amount)
+    {
+        $currencyCode = strtoupper((string) $currencyCode);
+
+        $exponent = 2;
+
+        if (in_array($currencyCode, [
+            'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG',
+            'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+        ], true)) {
+            $exponent = 0;
+        } elseif (in_array($currencyCode, [
+            'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND',
+        ], true)) {
+            $exponent = 3;
+        }
+
+        return (int) round($amount * pow(10, $exponent));
     }
 
     public function fetchPlanId($quote)
