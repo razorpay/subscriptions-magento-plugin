@@ -66,9 +66,17 @@ class ResumeSubscription extends BaseController
                 return $this->_redirect('customer/account/login');
             }
 
+            if (!$this->subscription->isSubscriptionOwnedByCustomer(
+                $id,
+                $this->customerSession->getCustomerId()
+            )) {
+                $this->messageManager->addErrorMessage(__('Subscription not found.'));
+                return $this->_redirect('razorpaysubscription/customer/index/');
+            }
+
             $updateBy = 'customer';
             $this->subscription->resumeSubscription($id, $this->rzp, $updateBy);
-            $this->messageManager->addSuccess(__("Subscription is resumed successfully!"));
+            $this->messageManager->addSuccess(__('Subscription is resumed successfully!'));
             return $this->_redirect('razorpaysubscription/subscrib/view/id/' . $oid);
         } catch (\Exception $e) {
             $this->messageManager->addErrorMessage(__($e->getMessage()));

@@ -67,10 +67,14 @@ class MassResumeSubscription extends BaseController
             }
 
             $updateBy = 'customer';
-            foreach ($orders as $order) {
-               $subscriptionData =  $this->getSubscription($order);
-               if($subscriptionData['status'] == "paused"){
-                  $this->subscription->resumeSubscription($subscriptionData['subscription_id'], $this->rzp, $updateBy);
+            foreach ((array) $orders as $order) {
+                $subscriptionData = $this->getSubscription($order);
+                if (empty($subscriptionData['subscription_id'])) {
+                    continue;
+                }
+
+                if ($subscriptionData['status'] == "paused") {
+                    $this->subscription->resumeSubscription($subscriptionData['subscription_id'], $this->rzp, $updateBy);
                 }
             }
 
@@ -84,11 +88,9 @@ class MassResumeSubscription extends BaseController
 
     public function getSubscription($id)
     {
-        $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-        $subscribCollection = $objectManager->create('Razorpay\Subscription\Model\ResourceModel\Subscrib\Collection');
-
-        $subscribCollection->addFieldToFilter('entity_id', $id);
-        $singleData = $subscribCollection->getFirstItem();
-        return $singleData->getData();
+        return $this->subscription->getSubscriptionForCustomer(
+            $id,
+            $this->customerSession->getCustomerId()
+        );
     }
 }

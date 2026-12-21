@@ -245,23 +245,7 @@ class SubscriptionOrder extends BaseController
                         $this->checkoutSession->setRazorpayOrderID($subscription->id);
                         $this->checkoutSession->setRazorpayOrderAmount((int) number_format($this->getQuote()->getGrandTotal() * 100, 0, ".", ""));
 
-                        //save to razorpay orderLink
-                        $orderLinkCollection = $this->_objectManager->get('Razorpay\Magento\Model\OrderLink')
-                            ->getCollection()
-                            ->addFilter('quote_id', $receiptId)
-                            ->getFirstItem();
 
-                        $orderLinkData = $orderLinkCollection->getData();
-
-                        if (empty($orderLinkData['entity_id']) === false) {
-                            $orderLinkCollection->setRzpOrderId($subscription->id)
-                                ->save();
-                        } else {
-                            $orderLink = $this->_objectManager->create('Razorpay\Magento\Model\OrderLink');
-                            $orderLink->setQuoteId($receiptId)
-                                ->setRzpOrderId($subscription->id)
-                                ->save();
-                        }
                     }
                 }
             }
