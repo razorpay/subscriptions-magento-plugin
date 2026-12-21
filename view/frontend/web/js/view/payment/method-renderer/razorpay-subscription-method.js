@@ -129,7 +129,7 @@ define(
 
                 //update shipping and billing before order into quotes
                 if(!quote.isVirtual()) {
-                    shippingSaveProcessor.saveShippingInformation().success(
+                    shippingSaveProcessor.saveShippingInformation().done(
                         function (response) {
                             self.createRzpOrder();
                         }
@@ -151,6 +151,7 @@ define(
                     type: 'POST',
                     url: url.build("razorpaysubscription/subscription/subscriptionorder?" + Math.random().toString(36).substring(10)),
                     data: {
+                        form_key: window.checkoutConfig.formKey,
                         email: this.user.email,
                         billing_address: JSON.stringify(quote.billingAddress())
                     },
@@ -271,7 +272,10 @@ define(
                 $.ajax({
                     type: 'POST',
                     url: url.build("razorpaysubscription/subscription/subscriptionorder?" + Math.random().toString(36).substring(10)),
-                    data: "order_check=1",
+                    data: {
+                        form_key: window.checkoutConfig.formKey,
+                        order_check: 1
+                    },
 
                     /**
                      * Success callback
