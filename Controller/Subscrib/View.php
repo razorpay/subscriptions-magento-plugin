@@ -8,6 +8,7 @@ use \Magento\Framework\View\Result\Page;
 use \Magento\Framework\App\Action\Context;
 use \Magento\Framework\Exception\LocalizedException;
 use \Magento\Framework\Registry;
+use \Razorpay\Subscription\Model\ResourceModel\Subscrib\CollectionFactory as SubscribCollectionFactory;
 
 class View extends Action
 {
@@ -30,21 +31,22 @@ class View extends Action
     protected $customerSession;
 
     /**
-     * @param Context $context
-     * @param Registry $coreRegistry
-     * @param PageFactory $resultPageFactory
-     * @param \Magento\Customer\Model\Session $customerSession
+     * @var SubscribCollectionFactory
      */
+    protected $subscribCollectionFactory;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
         PageFactory $resultPageFactory,
-        \Magento\Customer\Model\Session $customerSession
+        \Magento\Customer\Model\Session $customerSession,
+        SubscribCollectionFactory $subscribCollectionFactory
     ) {
         parent::__construct($context);
         $this->_coreRegistry = $coreRegistry;
         $this->_resultPageFactory = $resultPageFactory;
         $this->customerSession = $customerSession;
+        $this->subscribCollectionFactory = $subscribCollectionFactory;
     }
 
     /**
@@ -58,7 +60,17 @@ class View extends Action
             return $this->_redirect('customer/account/login');
         }
 
-        $this->_coreRegistry->register(self::REGISTRY_KEY_POST_ID, (int) $this->_request->getParam('id'));
+        $subscription = $this->subscribCollectionFactory->create()
+            ->addFieldToFilter('entity_id', (int) $this->_request->getParam('id'))
+            ->addFieldToFilter('magento_user_id', (int) $this->customerSession->getCustomerId())
+            ->getFirstItem();
+
+        if (!$subscription->getId()) {
+            $this->messageManager->addErrorMessage(__('Subscription not found.'));
+            return $this->_redirect('razorpaysubscription/customer/index/');
+        }
+
+        $this->_coreRegistry->register(self::REGISTRY_KEY_POST_ID, (int) $subscription->getId());
 
         $resultPage = $this->_resultPageFactory->create();
         return $resultPage;

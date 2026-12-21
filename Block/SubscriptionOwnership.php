@@ -24,7 +24,7 @@ trait SubscriptionOwnership
      */
     protected function applyCustomerOwnershipFilter(SubscribCollection $collection)
     {
-        if ($this->resolveAreaCode() === Area::AREA_FRONTEND) {
+        if ($this->resolveAreaCode() !== Area::AREA_ADMINHTML) {
             $collection->addFieldToFilter(
                 'main_table.magento_user_id',
                 (int) $this->customerSession->getCustomerId()

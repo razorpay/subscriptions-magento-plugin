@@ -4,7 +4,7 @@
 ## [Unreleased]
 
 ### Security
-- Subscription details and invoice history are now available only to the owning signed-in customer.
+- Subscription details and invoice history are now available only to the owning signed-in customer (Strix #17799, `ISS-3965174`).
 - Webhook signature verification now fails closed: it refuses when the Razorpay webhook secret is unset or the `X-Razorpay-Signature` header is missing, instead of computing the HMAC with an empty key (Strix #17830, `ISS-3985280`).
 - A webhook-supplied payment is verified against the Razorpay API before the order is approved — it must belong to the subscription, be authorized or captured, not refunded, and cover the order total.
 - The signature is now verified over the raw request body. Re-encoding the decoded payload changed `/` to `\/` and similar, so a genuine `subscription.charged` webhook could not be verified.
