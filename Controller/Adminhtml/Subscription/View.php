@@ -2,15 +2,16 @@
 
 namespace Razorpay\Subscription\Controller\Adminhtml\Subscription;
 
-use \Magento\Framework\App\Action\Action;
+use \Magento\Backend\App\Action;
+use \Magento\Backend\App\Action\Context;
 use \Magento\Framework\View\Result\PageFactory;
 use \Magento\Framework\View\Result\Page;
-use \Magento\Framework\App\Action\Context;
 use \Magento\Framework\Exception\LocalizedException;
 use \Magento\Framework\Registry;
 
 class View extends Action
 {
+    const ADMIN_RESOURCE = 'Razorpay_Subscription::rzp_subscriptions';
     const REGISTRY_KEY_POST_ID = 'razorpay_subscriptions_id';
 
     /**

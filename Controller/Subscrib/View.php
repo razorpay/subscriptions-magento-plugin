@@ -8,6 +8,7 @@ use \Magento\Framework\View\Result\Page;
 use \Magento\Framework\App\Action\Context;
 use \Magento\Framework\Exception\LocalizedException;
 use \Magento\Framework\Registry;
+use \Razorpay\Subscription\Model\ResourceModel\Subscrib\CollectionFactory as SubscribCollectionFactory;
 
 class View extends Action
 {
@@ -25,23 +26,27 @@ class View extends Action
     protected $_resultPageFactory;
 
     /**
-     * @param Context $context
-     * @param Registry $coreRegistry
-     * @param PageFactory $resultPageFactory
-     *
-     * @codeCoverageIgnore
-     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
+     * @var \Magento\Customer\Model\Session
      */
+    protected $customerSession;
+
+    /**
+     * @var SubscribCollectionFactory
+     */
+    protected $subscribCollectionFactory;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
-        PageFactory $resultPageFactory
+        PageFactory $resultPageFactory,
+        \Magento\Customer\Model\Session $customerSession,
+        SubscribCollectionFactory $subscribCollectionFactory
     ) {
-        parent::__construct(
-            $context
-        );
+        parent::__construct($context);
         $this->_coreRegistry = $coreRegistry;
         $this->_resultPageFactory = $resultPageFactory;
+        $this->customerSession = $customerSession;
+        $this->subscribCollectionFactory = $subscribCollectionFactory;
     }
 
     /**
@@ -51,7 +56,21 @@ class View extends Action
      */
     public function execute()
     {
-        $this->_coreRegistry->register(self::REGISTRY_KEY_POST_ID, (int) $this->_request->getParam('id'));
+        if (!$this->customerSession->isLoggedIn()) {
+            return $this->_redirect('customer/account/login');
+        }
+
+        $subscription = $this->subscribCollectionFactory->create()
+            ->addFieldToFilter('entity_id', (int) $this->_request->getParam('id'))
+            ->addFieldToFilter('magento_user_id', (int) $this->customerSession->getCustomerId())
+            ->getFirstItem();
+
+        if (!$subscription->getId()) {
+            $this->messageManager->addErrorMessage(__('Subscription not found.'));
+            return $this->_redirect('razorpaysubscription/customer/index/');
+        }
+
+        $this->_coreRegistry->register(self::REGISTRY_KEY_POST_ID, (int) $subscription->getId());
 
         $resultPage = $this->_resultPageFactory->create();
         return $resultPage;
