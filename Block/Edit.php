@@ -15,6 +15,8 @@ use \Razorpay\Subscription\Model\ResourceModel\Plans\CollectionFactory as PlanCo
 
 class Edit extends Template
 {
+    use SubscriptionOwnership;
+
     /**
      * Core registry
      * @var Registry
@@ -47,6 +49,11 @@ class Edit extends Template
      */
     protected $customerSession;
 
+    /**
+     * @var \Magento\Framework\App\State
+     */
+    protected $_appState;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
@@ -55,6 +62,7 @@ class Edit extends Template
         \Magento\Framework\App\ResourceConnection $Resource,
         \Razorpay\Subscription\Helper\Subscription $subscription,
         \Magento\Customer\Model\Session $customerSession,
+        \Magento\Framework\App\State $appState,
         array $data = []
     ) {
         $this->_coreRegistry = $coreRegistry;
@@ -63,6 +71,7 @@ class Edit extends Template
         $this->_resource = $Resource;
         $this->_subscription = $subscription;
         $this->customerSession = $customerSession;
+        $this->_appState = $appState;
         parent::__construct($context, $data);
     }
 
@@ -122,10 +131,7 @@ class Edit extends Template
     {
         $subscribCollection = $this->_subscribCollectionFactory->create();
         $subscribCollection->addFieldToFilter('subscription_id', $this->getSubscriptionId());
-        $subscribCollection->addFieldToFilter(
-            'magento_user_id',
-            (int) $this->customerSession->getCustomerId()
-        );
+        $this->applyCustomerOwnershipFilter($subscribCollection);
         $singleData = $subscribCollection->getFirstItem();
         $data = $singleData->getData();
         return $data;

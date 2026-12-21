@@ -17,6 +17,8 @@ use \Razorpay\Subscription\Model\ResourceModel\Subscrib\CollectionFactory as Sub
 
 class View extends Template
 {
+    use SubscriptionOwnership;
+
     /**
      * Core registry
      * @var Registry
@@ -48,6 +50,11 @@ class View extends Template
      */
     protected $customerSession;
 
+    /**
+     * @var \Magento\Framework\App\State
+     */
+    protected $_appState;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
@@ -56,6 +63,7 @@ class View extends Template
         \Magento\Framework\App\ResourceConnection $Resource,
         \Razorpay\Subscription\Helper\Subscription $subscription,
         \Magento\Customer\Model\Session $customerSession,
+        \Magento\Framework\App\State $appState,
         array $data = []
     ) {
         $this->_subscribFactory = $subscribFactory;
@@ -64,6 +72,7 @@ class View extends Template
         $this->_resource = $Resource;
         $this->_subscription = $subscription;
         $this->customerSession = $customerSession;
+        $this->_appState = $appState;
         parent::__construct($context, $data);
     }
 
@@ -110,10 +119,7 @@ class View extends Template
         $subscribCollection->getSelect()->where("third.attribute_code='name' and second.entity_id=main_table.product_id");
 
         $subscribCollection->addFieldToFilter('main_table.entity_id', $this->_getSubscribId());
-        $subscribCollection->addFieldToFilter(
-            'main_table.magento_user_id',
-            (int) $this->customerSession->getCustomerId()
-        );
+        $this->applyCustomerOwnershipFilter($subscribCollection);
         $singleData = $subscribCollection->getFirstItem();
         $data = $singleData->getData();
         return $data;
@@ -150,10 +156,7 @@ class View extends Template
         $subscribCollection = $this->_subscribCollectionFactory->create();
 
         $subscribCollection->addFieldToFilter('entity_id', $this->_getSubscribId());
-        $subscribCollection->addFieldToFilter(
-            'magento_user_id',
-            (int) $this->customerSession->getCustomerId()
-        );
+        $this->applyCustomerOwnershipFilter($subscribCollection);
         $singleData = $subscribCollection->getFirstItem();
 
         if (!$singleData->getId()) {
