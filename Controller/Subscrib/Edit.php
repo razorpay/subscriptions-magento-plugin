@@ -25,24 +25,26 @@ class Edit extends Action
     protected $_resultPageFactory;
 
     /**
+     * @var \Magento\Customer\Model\Session
+     */
+    protected $customerSession;
+
+    /**
      * @param Context $context
      * @param Registry $coreRegistry
      * @param PageFactory $resultPageFactory
-     *
-     * @codeCoverageIgnore
-     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
+     * @param \Magento\Customer\Model\Session $customerSession
      */
     public function __construct(
         Context $context,
         Registry $coreRegistry,
-        PageFactory $resultPageFactory
+        PageFactory $resultPageFactory,
+        \Magento\Customer\Model\Session $customerSession
     ) {
-        parent::__construct(
-            $context
-        );
+        parent::__construct($context);
         $this->_coreRegistry = $coreRegistry;
         $this->_resultPageFactory = $resultPageFactory;
-       
+        $this->customerSession = $customerSession;
     }
 
     /**
@@ -52,6 +54,10 @@ class Edit extends Action
      */
     public function execute()
     {
+        if (!$this->customerSession->isLoggedIn()) {
+            return $this->_redirect('customer/account/login');
+        }
+
         $this->_coreRegistry->register(self::REGISTRY_KEY_POST_ID, (string) $this->_request->getParam('id'));
         $resultPage = $this->_resultPageFactory->create();
        

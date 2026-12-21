@@ -44,15 +44,10 @@ class View extends Template
     protected $_resource;
 
     /**
-     * Constructor
-     * @param Context $context
-     * @param Registry $coreRegistry
-     * @param SubscribFactory $subscribFactory
-     * @param SubscribCollectionFactory $subscribCollectionFactory
-     * @param ResourceConnection $Resource
-     * @param Subscription $subscription
-     * @param array $data
+     * @var \Magento\Customer\Model\Session
      */
+    protected $customerSession;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
@@ -60,6 +55,7 @@ class View extends Template
         SubscribCollectionFactory $subscribCollectionFactory,
         \Magento\Framework\App\ResourceConnection $Resource,
         \Razorpay\Subscription\Helper\Subscription $subscription,
+        \Magento\Customer\Model\Session $customerSession,
         array $data = []
     ) {
         $this->_subscribFactory = $subscribFactory;
@@ -67,6 +63,7 @@ class View extends Template
         $this->_subscribCollectionFactory = $subscribCollectionFactory;
         $this->_resource = $Resource;
         $this->_subscription = $subscription;
+        $this->customerSession = $customerSession;
         parent::__construct($context, $data);
     }
 
@@ -113,7 +110,11 @@ class View extends Template
         $subscribCollection->getSelect()->where("third.attribute_code='name' and second.entity_id=main_table.product_id");
 
         $subscribCollection->addFieldToFilter('main_table.entity_id', $this->_getSubscribId());
-        $singleData= $subscribCollection->getFirstItem();
+        $subscribCollection->addFieldToFilter(
+            'main_table.magento_user_id',
+            (int) $this->customerSession->getCustomerId()
+        );
+        $singleData = $subscribCollection->getFirstItem();
         $data = $singleData->getData();
         return $data;
 
@@ -149,7 +150,15 @@ class View extends Template
         $subscribCollection = $this->_subscribCollectionFactory->create();
 
         $subscribCollection->addFieldToFilter('entity_id', $this->_getSubscribId());
-        $singleData= $subscribCollection->getFirstItem();
+        $subscribCollection->addFieldToFilter(
+            'magento_user_id',
+            (int) $this->customerSession->getCustomerId()
+        );
+        $singleData = $subscribCollection->getFirstItem();
+
+        if (!$singleData->getId()) {
+            return [];
+        }
 
         $_objectManager = \Magento\Framework\App\ObjectManager::getInstance();
         $self = $_objectManager->create('Razorpay\Subscription\Model\SubscriptionPaymentMethod');

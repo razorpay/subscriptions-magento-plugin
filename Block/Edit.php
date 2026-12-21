@@ -41,13 +41,12 @@ class Edit extends Template
     private $_subscription;
    
     protected $_resource;
+
     /**
-     * Constructor
-     * @param Context $context
-     * @param Registry $coreRegistry
-     * @param SubscribFactory $SubscribCollectionFactory
-     * @param array $data
+     * @var \Magento\Customer\Model\Session
      */
+    protected $customerSession;
+
     public function __construct(
         Context $context,
         Registry $coreRegistry,
@@ -55,6 +54,7 @@ class Edit extends Template
         SubscribCollectionFactory $subscribCollectionFactory,
         \Magento\Framework\App\ResourceConnection $Resource,
         \Razorpay\Subscription\Helper\Subscription $subscription,
+        \Magento\Customer\Model\Session $customerSession,
         array $data = []
     ) {
         $this->_coreRegistry = $coreRegistry;
@@ -62,6 +62,7 @@ class Edit extends Template
         $this->_subscribCollectionFactory = $subscribCollectionFactory;
         $this->_resource = $Resource;
         $this->_subscription = $subscription;
+        $this->customerSession = $customerSession;
         parent::__construct($context, $data);
     }
 
@@ -72,6 +73,9 @@ class Edit extends Template
     public function getCurrentPlan()
     {
         $planArr = $this->getSubscription();
+        if (empty($planArr['plan_entity_id'])) {
+            return [];
+        }
 
         $planCollection = $this->_planCollectionFactory->create();
         $second_table_name = $this->_resource->getTableName('razorpay_subscriptions');
@@ -118,7 +122,11 @@ class Edit extends Template
     {
         $subscribCollection = $this->_subscribCollectionFactory->create();
         $subscribCollection->addFieldToFilter('subscription_id', $this->getSubscriptionId());
-        $singleData= $subscribCollection->getFirstItem();
+        $subscribCollection->addFieldToFilter(
+            'magento_user_id',
+            (int) $this->customerSession->getCustomerId()
+        );
+        $singleData = $subscribCollection->getFirstItem();
         $data = $singleData->getData();
         return $data;
     }
@@ -138,9 +146,14 @@ class Edit extends Template
 
     public function pendingUpdate()
     {
+        $subscription = $this->getSubscription();
+        if (empty($subscription['subscription_id'])) {
+            return [];
+        }
+
         $_objectManager = \Magento\Framework\App\ObjectManager::getInstance();
         $self = $_objectManager->create('Razorpay\Subscription\Model\SubscriptionPaymentMethod');
-        $subscriptionInvoices = $this->_subscription->pendingUpdate($this->getSubscriptionId(), $self->rzp) ;
-        return $subscriptionInvoices ;   
+        $subscriptionInvoices = $this->_subscription->pendingUpdate($subscription['subscription_id'], $self->rzp);
+        return $subscriptionInvoices;
     }
 }
