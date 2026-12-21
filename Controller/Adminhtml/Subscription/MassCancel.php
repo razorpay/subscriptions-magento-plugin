@@ -26,11 +26,6 @@ class MassCancel extends BaseController
     protected $collectionFactory;
 
     /**
-     * @var \Razorpay\Magento\Model\Config
-     */
-    private $config;
-
-    /**
      * @var \Magento\Quote\Api\CartManagementInterface
      */
     private $cartManagement;
