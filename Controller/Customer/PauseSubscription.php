@@ -8,11 +8,6 @@ use Razorpay\Subscription\Helper\Subscription;
 class PauseSubscription extends BaseController
 {
     /**
-     * @var \Razorpay\Magento\Model\Config
-     */
-    private $config;
-
-    /**
      * @var \Magento\Framework\App\CacheInterface
      */
     private $cache;

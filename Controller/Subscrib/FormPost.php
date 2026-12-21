@@ -10,11 +10,6 @@ use \Razorpay\Subscription\Model\ResourceModel\Plans\CollectionFactory as PlanCo
 class FormPost extends BaseController
 {
     /**
-     * @var \Razorpay\Magento\Model\Config
-     */
-    private $config;
-
-    /**
      * @var \Magento\Framework\App\CacheInterface
      */
     private $cache;

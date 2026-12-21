@@ -19,8 +19,8 @@ class SubscriptionView extends Column
     public function __construct(
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
-        array $components = array(),
         UrlInterface $urlBuilder,
+        array $components = array(),
         array $data = array())
     {
         parent::__construct($context, $uiComponentFactory, $components, $data);
