@@ -76,25 +76,33 @@ class Subscription extends AbstractHelper
                 if ($planData['plan_trial']) {
                     $subscriptionData["start_at"] = strtotime("+{$planData['plan_trial']} days");
                 }
-                $items = $item = [];
-                if ($quote->getShippingAddress()->getShippingAmount()) {
-                    $item["item"] = [
-                        "name" => "Shipping charges",
-                        "amount" => (int)(number_format($quote->getShippingAddress()->getShippingAmount() * 100, 0, ".", "")),
-                        "currency" => $quote->getQuoteCurrencyCode(),
-                        "description" => "Shipping charges"
+                $items = [];
+                $currencyCode = $quote->getQuoteCurrencyCode();
+                $shippingAmount = (float) $quote->getShippingAddress()->getShippingAmount();
+                if ($shippingAmount > 0) {
+                    $items[] = [
+                        "item" => [
+                            "name" => (string) __('Shipping charges'),
+                            "amount" => $this->convertToMinorUnit($currencyCode, $shippingAmount),
+                            "currency" => $currencyCode,
+                            "description" => (string) __('Shipping charges')
+                        ]
                     ];
-                    array_push($items, $item);
-                    $subscriptionData["addons"] = $items;
                 }
-                if($planData["plan_addons"]){
-                    $item["item"] = [
-                        "name" => "Addon amount",
-                        "amount" => (int)(number_format($planData["plan_addons"] * 100, 0, ".", "")),
-                        "currency" => $quote->getQuoteCurrencyCode(),
-                        "description" => "Addon amount"
+
+                $addonAmount = (float) $planData["plan_addons"];
+                if ($addonAmount > 0) {
+                    $items[] = [
+                        "item" => [
+                            "name" => (string) __('Addon amount'),
+                            "amount" => $this->convertToMinorUnit($currencyCode, $addonAmount),
+                            "currency" => $currencyCode,
+                            "description" => (string) __('Addon amount')
+                        ]
                     ];
-                    array_push($items, $item);
+                }
+
+                if ($items !== []) {
                     $subscriptionData["addons"] = $items;
                 }
                 $this->logger->info("Subscription creation data", $subscriptionData);
@@ -128,6 +136,34 @@ class Subscription extends AbstractHelper
             $this->logger->critical("Exception: {$e->getMessage()}");
             throw new \Exception($e->getMessage());
         }
+    }
+
+    /**
+     * Convert an amount to the currency's minor unit (the smallest unit
+     * Razorpay accepts), honouring zero- and three-decimal currencies.
+     *
+     * @param string $currencyCode
+     * @param float $amount
+     * @return int
+     */
+    private function convertToMinorUnit($currencyCode, $amount)
+    {
+        $currencyCode = strtoupper((string) $currencyCode);
+
+        $exponent = 2;
+
+        if (in_array($currencyCode, [
+            'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG',
+            'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
+        ], true)) {
+            $exponent = 0;
+        } elseif (in_array($currencyCode, [
+            'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND',
+        ], true)) {
+            $exponent = 3;
+        }
+
+        return (int) round($amount * pow(10, $exponent));
     }
 
     public function fetchPlanId($quote)
@@ -321,6 +357,44 @@ class Subscription extends AbstractHelper
             $this->logger->critical("Exception: {$e->getMessage()}");
             return false;
         }
+    }
+
+    /**
+     * Return a subscription owned by the customer for a local entity id.
+     *
+     * @param int|string $entityId
+     * @param int|string $customerId
+     * @return array
+     */
+    public function getSubscriptionForCustomer($entityId, $customerId)
+    {
+        $collection = $this->objectManagement->create(
+            'Razorpay\\Subscription\\Model\\ResourceModel\\Subscrib\\Collection'
+        );
+        $collection->addFieldToFilter('entity_id', (int) $entityId);
+        $collection->addFieldToFilter('magento_user_id', (int) $customerId);
+        $collection->setPageSize(1);
+
+        return $collection->getFirstItem()->getData();
+    }
+
+    /**
+     * Check whether a Razorpay subscription belongs to the customer.
+     *
+     * @param string $subscriptionId
+     * @param int|string $customerId
+     * @return bool
+     */
+    public function isSubscriptionOwnedByCustomer($subscriptionId, $customerId)
+    {
+        $collection = $this->objectManagement->create(
+            'Razorpay\\Subscription\\Model\\ResourceModel\\Subscrib\\Collection'
+        );
+        $collection->addFieldToFilter('subscription_id', $subscriptionId);
+        $collection->addFieldToFilter('magento_user_id', (int) $customerId);
+        $collection->setPageSize(1);
+
+        return (bool) $collection->getFirstItem()->getId();
     }
 
     /**

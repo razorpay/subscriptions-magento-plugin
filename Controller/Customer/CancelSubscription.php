@@ -66,9 +66,17 @@ class CancelSubscription extends BaseController
                 return $this->_redirect('customer/account/login');
             }
 
+            if (!$this->subscription->isSubscriptionOwnedByCustomer(
+                $id,
+                $this->customerSession->getCustomerId()
+            )) {
+                $this->messageManager->addErrorMessage(__('Subscription not found.'));
+                return $this->_redirect('razorpaysubscription/customer/index/');
+            }
+
             $updateBy = 'customer';
             $this->subscription->cancelSubscription($id, $this->rzp, $updateBy);
-            $this->messageManager->addErrorMessage(__("Subscription is cancelled successfully!"));
+            $this->messageManager->addErrorMessage(__('Subscription is cancelled successfully!'));
             return $this->_redirect('razorpaysubscription/subscrib/view/id/' . $oid);
         } catch (\Exception $e) {
             $this->messageManager->addErrorMessage(__($e->getMessage()));
